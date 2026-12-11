@@ -3,8 +3,9 @@ import { useState, useMemo, useEffect } from "react";
 const SUPABASE_URL = "https://xmiygmcczqlvovdwlfov.supabase.co";
 const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhtaXlnbWNjenFsdm92ZHdsZm92Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg3NjQwOTIsImV4cCI6MjA5NDM0MDA5Mn0._Fp6Ah-pg2Kp9qbemzNZJ7RQj6w34WJRZsWNvVDtYJA";
 
+let AUTH_TOKEN = null;
 async function sbFetch(table, method = "GET", body = null, filters = "", token = null) {
-  const key = token || SUPABASE_KEY;
+  const key = token || AUTH_TOKEN || SUPABASE_KEY;
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}${filters}`, {
     method,
     headers: {
@@ -15,6 +16,7 @@ async function sbFetch(table, method = "GET", body = null, filters = "", token =
     },
     body: body ? JSON.stringify(body) : null,
   });
+  if (res.status === 401 || res.status === 403) { if (method !== "GET") window.dispatchEvent(new Event("auth-expired")); }
   if (!res.ok) return null;
   const text = await res.text();
   return text ? JSON.parse(text) : [];
@@ -156,16 +158,23 @@ export default function HarasApp() {
     e.preventDefault();
     const data = await signIn(email, password);
     if (data?.access_token) {
+      AUTH_TOKEN = data.access_token;
       setSession(data);
       setLoginError("");
+      setModal(null);
     } else {
       setLoginError("Email o contraseña incorrectos");
     }
   }
 
+  useEffect(() => {
+    const h = () => { AUTH_TOKEN = null; setSession(null); setLoginError("Tu sesión venció. Ingresá de nuevo para guardar."); setModal("login"); };
+    window.addEventListener("auth-expired", h);
+    return () => window.removeEventListener("auth-expired", h);
+  }, []);
+
   // ── LOAD DATA ──
   useEffect(() => {
-    if (!session) return;
     async function load() {
       setLoading(true);
       const [cab, lot, mov, lluv] = await Promise.all([
@@ -189,7 +198,7 @@ export default function HarasApp() {
       setLoading(false);
     }
     load();
-  }, [session]);
+  }, []);
 
   // ── SEARCH ──
   const resultados = useMemo(() => {
@@ -266,33 +275,6 @@ export default function HarasApp() {
     return caballos.filter(c => c.loteId === loteId && !c.baja);
   }
 
-  // ── LOGIN SCREEN ──
-  if (!session) {
-    return (
-      <>
-        <style>{css}</style>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh", background: "#f5f3ef" }}>
-          <div style={{ background: "#fff", borderRadius: 16, padding: 36, width: 360, boxShadow: "0 4px 20px rgba(0,0,0,.1)" }}>
-            <h1 style={{ fontFamily: "Playfair Display, serif", fontSize: 24, color: "#c9a84c", marginBottom: 4 }}>Haras Manager</h1>
-            <p style={{ color: "#888", fontSize: 13, marginBottom: 24 }}>Haras La Leyenda</p>
-            <form onSubmit={handleLogin} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-              <div>
-                <label className="label">Email</label>
-                <input className="input" type="email" value={email} onChange={e => setEmail(e.target.value)} autoFocus />
-              </div>
-              <div>
-                <label className="label">Contraseña</label>
-                <input className="input" type="password" value={password} onChange={e => setPassword(e.target.value)} />
-              </div>
-              {loginError && <div style={{ color: "#cc2222", fontSize: 13 }}>{loginError}</div>}
-              <button type="submit" className="btn btn-primary" style={{ marginTop: 4 }}>Entrar</button>
-            </form>
-          </div>
-        </div>
-      </>
-    );
-  }
-
   // ── MAIN LAYOUT ──
   return (
     <>
@@ -317,8 +299,14 @@ export default function HarasApp() {
             </button>
           ))}
           <div className="sidebar-footer">
-            <div style={{ color: "#c9a84c", fontSize: 12, marginBottom: 4 }}>● Conectada</div>
-            <button onClick={() => setSession(null)} style={{ background: "none", border: "none", color: "#888", fontSize: 12, cursor: "pointer" }}>Salir</button>
+            {session ? (
+              <>
+                <div style={{ color: "#c9a84c", fontSize: 12, marginBottom: 4 }}>✏️ Editando</div>
+                <button onClick={() => { AUTH_TOKEN = null; setSession(null); }} style={{ background: "none", border: "none", color: "#888", fontSize: 12, cursor: "pointer" }}>Salir</button>
+              </>
+            ) : (
+              <button onClick={() => { setLoginError(""); setModal("login"); }} style={{ background: "none", border: "1px solid #c9a84c", color: "#c9a84c", fontSize: 12, cursor: "pointer", borderRadius: 6, padding: "6px 10px" }}>🔒 Ingresar para editar</button>
+            )}
           </div>
         </div>
 
@@ -400,9 +388,9 @@ export default function HarasApp() {
                               <span>🏁 Primer lote tras el destete: <strong>{getLoteNombre(c.loteInicial)}</strong></span>
                             </div>
                           )}
-                          <button className="btn btn-primary btn-sm" style={{ marginTop: 12 }} onClick={e => { e.stopPropagation(); setMovForm(f => ({ ...f, caballoId: c.id, loteOrigen: c.loteId || "" })); setModal("mov"); }}>
+                          {session && <button className="btn btn-primary btn-sm" style={{ marginTop: 12 }} onClick={e => { e.stopPropagation(); setMovForm(f => ({ ...f, caballoId: c.id, loteOrigen: c.loteId || "" })); setModal("mov"); }}>
                             + Registrar movimiento
-                          </button>
+                          </button>}
                         </div>
                       )}
                     </div>
@@ -454,7 +442,7 @@ export default function HarasApp() {
             <div>
               <div className="section-header">
                 <h2>Movimientos</h2>
-                <button className="btn btn-primary" onClick={() => { setMovForm({ fecha: hoy(), loteOrigen: "", loteDestino: "", motivo: "", caballoId: "" }); setModal("mov"); }}>+ Registrar</button>
+                {session && <button className="btn btn-primary" onClick={() => { setMovForm({ fecha: hoy(), loteOrigen: "", loteDestino: "", motivo: "", caballoId: "" }); setModal("mov"); }}>+ Registrar</button>}
               </div>
               <div className="card">
                 <table className="table">
@@ -480,7 +468,7 @@ export default function HarasApp() {
             <div>
               <div className="section-header">
                 <h2>Lluvia</h2>
-                <button className="btn btn-primary" onClick={() => setModal("lluvia")}>+ Registrar</button>
+                {session && <button className="btn btn-primary" onClick={() => setModal("lluvia")}>+ Registrar</button>}
               </div>
               <div className="lluvia-grid">
                 <div className="lluvia-card">
@@ -592,6 +580,29 @@ export default function HarasApp() {
       )}
 
       {/* ── MODAL LLUVIA ── */}
+      {modal === "login" && (
+        <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setModal(null)}>
+          <div className="modal">
+            <h3>Ingresar para editar</h3>
+            <form onSubmit={handleLogin} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              <div>
+                <label className="label">Email</label>
+                <input className="input" type="email" value={email} onChange={e => setEmail(e.target.value)} autoFocus />
+              </div>
+              <div>
+                <label className="label">Contraseña</label>
+                <input className="input" type="password" value={password} onChange={e => setPassword(e.target.value)} />
+              </div>
+              {loginError && <div style={{ color: "#cc2222", fontSize: 13 }}>{loginError}</div>}
+              <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+                <button type="button" className="btn" onClick={() => setModal(null)}>Cancelar</button>
+                <button type="submit" className="btn btn-primary">Entrar</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {modal === "lluvia" && (
         <div className="modal-overlay" onClick={e => e.target === e.currentTarget && setModal(null)}>
           <div className="modal">
