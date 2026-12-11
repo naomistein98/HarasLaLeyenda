@@ -176,7 +176,7 @@ export default function HarasApp() {
       ]);
       if (cab) setCaballos(cab.map(c => ({
         id: c.id, nombre: c.nombre, categoria: c.categoria,
-        loteId: c.lote_id, fechaIngreso: c.fecha_ingreso,
+        loteId: c.lote_id, loteInicial: c.lote_inicial, fechaNacimiento: c.fecha_nacimiento, fechaIngreso: c.fecha_ingreso,
         baja: c.baja, fechaBaja: c.fecha_baja,
       })));
       if (lot) setLotes(lot.map(l => ({ id: l.id, nombre: l.nombre, hectareas: l.hectareas })));
@@ -370,6 +370,8 @@ export default function HarasApp() {
                           <div style={{ display: "flex", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
                             {c.categoria && <span className="badge">{c.categoria}</span>}
                             {c.loteId && <span className="badge verde">📍 {getLoteNombre(c.loteId)}</span>}
+                            {c.fechaNacimiento && <span className="badge">🐴 Nació: {fmt(c.fechaNacimiento)}</span>}
+                            {c.loteInicial && <span className="badge">🏁 Primer lote (destete): {getLoteNombre(c.loteInicial)}</span>}
                           </div>
                         </div>
                         <span style={{ color: "#c9a84c", fontSize: 20 }}>{selCaballo?.id === c.id ? "▲" : "▼"}</span>
@@ -392,6 +394,12 @@ export default function HarasApp() {
                               ))}
                             </div>
                           }
+                          {c.loteInicial && (
+                            <div className="mov-item" style={{ marginTop: 8, background: "#f0e8d0" }}>
+                              <span className="mov-fecha">Destete</span>
+                              <span>🏁 Primer lote tras el destete: <strong>{getLoteNombre(c.loteInicial)}</strong></span>
+                            </div>
+                          )}
                           <button className="btn btn-primary btn-sm" style={{ marginTop: 12 }} onClick={e => { e.stopPropagation(); setMovForm(f => ({ ...f, caballoId: c.id, loteOrigen: c.loteId || "" })); setModal("mov"); }}>
                             + Registrar movimiento
                           </button>
